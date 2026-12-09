@@ -1,0 +1,33 @@
+#!/bin/bash
+# Writes the Google key from the environment to a file, checks it, and starts cron with the
+# backup at CRON_SCHEDULE. Cron is PID 1, so the backup's output, sent to /proc/1/fd/1,
+# lands in the container's log (docker logs).
+set -euo pipefail
+
+for name in GCS_CREDENTIALS_JSON GCS_BUCKET CRON_SCHEDULE; do
+  if [ -z "${!name:-}" ]; then
+    echo "db_backup status=failed db=all error=missing_$name" >&2
+    exit 1
+  fi
+done
+
+umask 077
+mkdir -p /secrets
+printf '%s' "$GCS_CREDENTIALS_JSON" > /secrets/gcs.json
+if ! gcloud auth activate-service-account --key-file=/secrets/gcs.json --quiet; then
+  echo "db_backup status=failed db=all error=google_credentials_rejected" >&2
+  exit 1
+fi
+
+# Cron starts jobs with an empty environment: hand them the variables backup.sh reads.
+# The key itself stays out; gcloud keeps the activated account in /root/.config/gcloud.
+# GCS_BUCKET is always there, so declare never runs without names (it would print everything).
+# shellcheck disable=SC2046 # one word per variable name, which never holds a space
+declare -px GCS_BUCKET $(compgen -e | grep -E '^(POSTGRES_|PG|MONGODB_URI$|GCS_PREFIX$|BACKUP_)' || true) > /scripts/env
+
+# bash, because /scripts/env is written by bash's declare; flock skips a run while one is going.
+printf 'SHELL=/bin/bash\n%s . /scripts/env; flock -n /tmp/backup.lock /scripts/backup.sh >> /proc/1/fd/1 2>&1\n' \
+  "$CRON_SCHEDULE" | crontab -
+
+echo "Starting cron with schedule: $CRON_SCHEDULE (UTC)"
+exec cron -f
