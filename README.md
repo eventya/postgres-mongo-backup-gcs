@@ -11,7 +11,7 @@ At `CRON_SCHEDULE` (UTC):
 - every database in `POSTGRES_DATABASES`: `pg_dump --format=custom --no-owner --no-acl` to `gs://$GCS_BUCKET/$GCS_PREFIX/postgres/<db>/<db>-<UTC stamp>.dump`;
 - when `MONGODB_URI` is set, the database it names: `mongodump --archive --gzip` to `gs://$GCS_BUCKET/$GCS_PREFIX/mongo/mongo-<UTC stamp>.archive.gz`.
 
-Retention is the bucket's lifecycle; the container never deletes anything, so the service account only needs to create objects.
+Each dump goes up as one streamed `PUT` to the XML API (`Transfer-Encoding: chunked`), so the service account needs only `storage.objects.create`: `gcloud storage cp` would also read the destination object first and get a 403 from a write-only account. `gcloud` only provides the access token. Retention is the bucket's lifecycle; the container never deletes anything.
 
 Every database gets one line in the container's log:
 

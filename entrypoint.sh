@@ -25,6 +25,9 @@ case "$GCS_CREDENTIALS_JSON" in
     fi
     ;;
 esac
+# gcloud would write a log file under /root/.config/gcloud/logs on every call, kept in the
+# container until it is recreated. Its errors go to stderr, which is enough.
+gcloud config set core/disable_file_logging true --quiet 2> /dev/null
 if ! gcloud auth activate-service-account --key-file=/secrets/gcs.json --quiet; then
   echo "db_backup status=failed db=all error=google_credentials_rejected" >&2
   exit 1
