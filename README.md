@@ -28,7 +28,7 @@ The container stops at start, with `db_backup status=failed db=all error=…`, w
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `GCS_CREDENTIALS_JSON` | yes | The service account key, the JSON on one line (`jq -c . key.json`) |
+| `GCS_CREDENTIALS_JSON` | yes | The service account key: base64 of the JSON file (`base64 < key.json \| tr -d '\n'`), or the JSON itself. Through Kamal it must be base64: Kamal writes secrets to a Docker env file with every backslash doubled, which breaks the key's `private_key`. |
 | `GCS_BUCKET` | yes | Bucket name, without `gs://` |
 | `GCS_PREFIX` | no | Folder inside the bucket, e.g. `eventya-v5` |
 | `CRON_SCHEDULE` | no | Cron expression in UTC (default `0 1 * * *`) |

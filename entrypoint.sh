@@ -13,7 +13,18 @@ done
 
 umask 077
 mkdir -p /secrets
-printf '%s' "$GCS_CREDENTIALS_JSON" > /secrets/gcs.json
+# The key as JSON, or base64 of the JSON. Through Kamal it has to be base64: Kamal writes the
+# secrets to a Docker env file with every backslash doubled, which breaks the "\n" escapes of
+# the key's private_key.
+case "$GCS_CREDENTIALS_JSON" in
+  "{"*) printf '%s' "$GCS_CREDENTIALS_JSON" > /secrets/gcs.json ;;
+  *)
+    if ! printf '%s' "$GCS_CREDENTIALS_JSON" | base64 -d > /secrets/gcs.json 2> /dev/null; then
+      echo "db_backup status=failed db=all error=GCS_CREDENTIALS_JSON_is_neither_json_nor_base64" >&2
+      exit 1
+    fi
+    ;;
+esac
 if ! gcloud auth activate-service-account --key-file=/secrets/gcs.json --quiet; then
   echo "db_backup status=failed db=all error=google_credentials_rejected" >&2
   exit 1
